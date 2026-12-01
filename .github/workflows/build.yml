@@ -1,0 +1,112 @@
+name: Build houji OS4.0.2.0 (6.1.157-g14047afecd8b) + SukiSU + SuSFS v2.4.0
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ksu_branch:
+        description: "SukiSU branch"
+        required: false
+        default: "builtin"
+      susfs_branch:
+        description: "susfs4ksu branch"
+        required: false
+        default: "gki-android14-6.1"
+      lto:
+        description: "Kleaf LTO mode (none matches OS4.0.2.0 stock IKCONFIG)"
+        required: false
+        default: "none"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space and configure swap
+        run: |
+          df -h
+          free -h
+          swapon --show || true
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          if [ ! -e /swapfile_ci ]; then
+            sudo fallocate -l 4G /swapfile_ci
+            sudo chmod 600 /swapfile_ci
+            sudo mkswap /swapfile_ci
+            sudo swapon /swapfile_ci
+          fi
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          df -h
+          free -h
+
+      - name: Install build dependencies and repo tool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git make gcc python-is-python3 rsync zip unzip bc bison flex libelf-dev libssl-dev cpio
+          git config --global user.name "houji-builder"
+          git config --global user.email "builder@users.noreply.github.com"
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod +x /usr/local/bin/repo
+
+      - name: Sync AOSP GKI toolchain and exact OS4.0.2.0 commit 14047afecd8b
+        run: |
+          mkdir -p "${{ github.workspace }}/kernel_workspace"
+          cd "${{ github.workspace }}/kernel_workspace"
+          repo init --depth=1 -u https://android.googlesource.com/kernel/manifest -b common-android14-6.1-2025-12
+          repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle --fail-fast
+          git -C common fetch --depth=1 https://android.googlesource.com/kernel/common refs/changes/28/4210628/2
+          git -C common checkout -B houji-os4-02 FETCH_HEAD
+          ACTUAL_SHA="$(git -C common rev-parse HEAD)"
+          echo "common HEAD: $ACTUAL_SHA"
+          if [ "$ACTUAL_SHA" != "14047afecd8bfcb7685edf2d88bb65bbffa31f25" ]; then
+            echo "ERROR: Expected 14047afecd8bfcb7685edf2d88bb65bbffa31f25, got $ACTUAL_SHA"
+            exit 1
+          fi
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' common/Makefile
+
+      - name: Clone latest SukiSU, susfs4ksu, and AnyKernel3
+        run: |
+          cd "${{ github.workspace }}/kernel_workspace"
+          mkdir -p upstream
+          git clone --depth=1 --branch "${{ inputs.ksu_branch || 'builtin' }}" https://github.com/SukiSU-Ultra/SukiSU-Ultra.git upstream/SukiSU-Ultra
+          git clone --depth=1 --branch "${{ inputs.susfs_branch || 'gki-android14-6.1' }}" https://gitlab.com/simonpunk/susfs4ksu.git upstream/susfs4ksu
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git upstream/AnyKernel3
+
+      - name: Integrate SukiSU and SuSFS v2.4.0 with OS4.0.2.0 UTS_RELEASE lock
+        run: |
+          python3 "${{ github.workspace }}/scripts/prepare_sources.py" \
+            --workspace "${{ github.workspace }}/kernel_workspace" \
+            --ksu-branch "${{ inputs.ksu_branch || 'builtin' }}"
+
+      - name: Build GKI kernel_aarch64 via Kleaf Bazel
+        run: |
+          cd "${{ github.workspace }}/kernel_workspace"
+          mkdir -p "${{ github.workspace }}/dist"
+          ./tools/bazel run \
+            --config=stamp \
+            --lto="${{ inputs.lto || 'none' }}" \
+            --page_size=4k \
+            --nokmi_symbol_list_strict_mode \
+            --nokmi_symbol_list_violations_check \
+            //common:kernel_aarch64_dist -- \
+            --dist_dir="${{ github.workspace }}/dist"
+
+      - name: Verify Image (UTS_RELEASE, SuSFS v2.4.0, module_layout CRC) and package artifacts
+        run: |
+          python3 "${{ github.workspace }}/scripts/package_artifacts.py" \
+            --workspace "${{ github.workspace }}/kernel_workspace" \
+            --dist-dir "${{ github.workspace }}/dist" \
+            --out-dir "${{ github.workspace }}/release_artifacts" \
+            --kernel-string "houji OS4.0.2.0 6.1.157-g14047afecd8b SukiSU ${{ env.KSU_VERSION_FULL }} + SuSFS ${{ env.SUSFS_VERSION }}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: houji-OS4.0.2.0-6.1.157-g14047afecd8b-SukiSU-SuSFS-v2.4.0
+          path: ${{ github.workspace }}/release_artifacts/*
+          retention-days: 30
+          
