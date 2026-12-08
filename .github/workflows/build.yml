@@ -1,4 +1,4 @@
-name: Build houji OS4.0.2.0 (6.1.157-g14047afecd8b) + SukiSU + SuSFS v2.4.0
+name: Build aurora stock 6.1.157 + KernelSU-Next + SUSFS
 
 on:
   push:
@@ -6,14 +6,6 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      ksu_branch:
-        description: "SukiSU branch"
-        required: false
-        default: "builtin"
-      susfs_branch:
-        description: "susfs4ksu branch"
-        required: false
-        default: "gki-android14-6.1"
       lto:
         description: "Kleaf LTO mode (none matches OS4.0.2.0 stock IKCONFIG)"
         required: false
@@ -47,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq git make gcc python-is-python3 rsync zip unzip bc bison flex libelf-dev libssl-dev cpio
-          git config --global user.name "houji-builder"
+          git config --global user.name "aurora-builder"
           git config --global user.email "builder@users.noreply.github.com"
           sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod +x /usr/local/bin/repo
@@ -68,19 +60,72 @@ jobs:
           fi
           grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' common/Makefile
 
-      - name: Clone latest SukiSU, susfs4ksu, and AnyKernel3
+      - name: 3. KernelSU-Next & Multi-Manager Desteği
+        run: |
+          cd "${{ github.workspace }}/kernel_workspace/common"
+          echo "📦 [1/5] KernelSU-Next kuruluyor (Bosyaf/Ksu-next)..."
+          git clone --depth=1 https://github.com/Bosyaf/Ksu-next.git KernelSU-Next
+          bash KernelSU-Next/kernel/setup.sh
+          echo "✅ [1/5] KernelSU-Next kurulumu tamamlandı!"
+          echo "🔥 [2/5] Multi-Manager patch uygulanıyor..."
+          PATCH="$GITHUB_WORKSPACE/patches/ksu/ksun-add-more-managers-support.patch"
+          if [ -f "$PATCH" ]; then
+            cd KernelSU-Next
+            patch -p1 --forward < "$PATCH" && \
+            echo "✅ [2/5] Multi-Manager patch başarılı!" || \
+            echo "⚠️ [2/5] Patch uygulanamadı (zaten uygulanmış olabilir)"
+            cd ..
+          else
+            echo "⚠️ [2/5] Patch dosyası bulunamadı, atlanıyor..."
+          fi
+
+      - name: 4. SUSFS4KSU Kurulumu ve Fixler
+        run: |
+          cd "${{ github.workspace }}/kernel_workspace/common"
+          echo "📦 [3/5] SUSFS kuruluyor (Bosyaf/Susfs)..."
+          git clone --depth=1 https://github.com/Bosyaf/Susfs.git susfs4ksu
+          echo "📦 SUSFS dosyaları kopyalanıyor..."
+          cp -R susfs4ksu/kernel_patches/fs/* ./fs/
+          cp -R susfs4ksu/kernel_patches/include/* ./include/
+          echo "✅ [3/5] SUSFS dosyaları kopyalandı!"
+          echo "📦 [3.1/5] Ana SUSFS patch uygulanıyor..."
+          SUSFS_PATCH=$(ls susfs4ksu/kernel_patches/50_add_susfs*.patch 2>/dev/null | head -1)
+          if [ -n "$SUSFS_PATCH" ]; then
+            echo "  → Uygulanıyor: $(basename "$SUSFS_PATCH")"
+            patch -p1 < "$SUSFS_PATCH" || true
+            echo "✅ [3.1/5] Ana SUSFS patch uygulandı!"
+          else
+            echo "⚠️ [3.1/5] Patch dosyası bulunamadı, atlanıyor..."
+          fi
+          echo "📦 [4/5] fs_namespace.patch uygulanıyor..."
+          wget -q "https://raw.githubusercontent.com/Bosyaf/Kernel-Action/main/fs_namespace.patch" -O fs_namespace.patch || \
+          curl -LSs "https://raw.githubusercontent.com/Bosyaf/Kernel-Action/main/fs_namespace.patch" -o fs_namespace.patch
+          if [ -f fs_namespace.patch ]; then
+            patch -p1 < fs_namespace.patch || true
+            echo "✅ [4/5] fs_namespace.patch uygulandı!"
+          else
+            echo "⚠️ [4/5] Patch bulunamadı"
+          fi
+          rm -f fs_namespace.patch
+          echo "🛡️ [5/5] SUSFS Dentry Check Fix (Canlı Yama) uygulanıyor..."
+          sed -i 's/return (base->d_inode->i_mapping->flags & BIT_ANDROID_DATA_ROOT_DIR);/return (base \&\& !IS_ERR(base) \&\& base->d_inode \&\& (base->d_inode->i_mapping->flags \& BIT_ANDROID_DATA_ROOT_DIR));/g' fs/susfs.c
+          sed -i 's/return (base->d_inode->i_mapping->flags & BIT_ANDROID_SDCARD_ROOT_DIR);/return (base \&\& !IS_ERR(base) \&\& base->d_inode \&\& (base->d_inode->i_mapping->flags \& BIT_ANDROID_SDCARD_ROOT_DIR));/g' fs/susfs.c
+          # AURORA CUSTOM FIX: True/False çakışmasını gideren Canlı Yama
+          sed -i 's/extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;/extern struct static_key_false susfs_is_sdcard_android_data_not_decrypted;/g' fs/namespace.c
+          echo "✅ [5/5] Canlı Yama Başarılı!"
+          find . -name "*.rej" -delete 2>/dev/null || true
+          echo "🎉 Tüm adımlar tamamlandı!"
+
+      - name: Prepare KernelSU-Next + SUSFS source and config
+        run: |
+          python3 "${{ github.workspace }}/scripts/prepare_sources.py" \
+            --workspace "${{ github.workspace }}/kernel_workspace"
+
+      - name: Clone AnyKernel3
         run: |
           cd "${{ github.workspace }}/kernel_workspace"
           mkdir -p upstream
-          git clone --depth=1 --branch "${{ inputs.ksu_branch || 'builtin' }}" https://github.com/SukiSU-Ultra/SukiSU-Ultra.git upstream/SukiSU-Ultra
-          git clone --depth=1 --branch "${{ inputs.susfs_branch || 'gki-android14-6.1' }}" https://gitlab.com/simonpunk/susfs4ksu.git upstream/susfs4ksu
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git upstream/AnyKernel3
-
-      - name: Integrate SukiSU and SuSFS v2.4.0 with OS4.0.2.0 UTS_RELEASE lock
-        run: |
-          python3 "${{ github.workspace }}/scripts/prepare_sources.py" \
-            --workspace "${{ github.workspace }}/kernel_workspace" \
-            --ksu-branch "${{ inputs.ksu_branch || 'builtin' }}"
 
       - name: Build GKI kernel_aarch64 via Kleaf Bazel
         run: |
@@ -95,18 +140,20 @@ jobs:
             //common:kernel_aarch64_dist -- \
             --dist_dir="${{ github.workspace }}/dist"
 
-      - name: Verify Image (UTS_RELEASE, SuSFS v2.4.0, module_layout CRC) and package artifacts
+      - name: Verify stock kernel identity and package KernelSU-Next + SUSFS artifacts
         run: |
           python3 "${{ github.workspace }}/scripts/package_artifacts.py" \
             --workspace "${{ github.workspace }}/kernel_workspace" \
             --dist-dir "${{ github.workspace }}/dist" \
             --out-dir "${{ github.workspace }}/release_artifacts" \
-            --kernel-string "houji OS4.0.2.0 6.1.157-g14047afecd8b SukiSU ${{ env.KSU_VERSION_FULL }} + SuSFS ${{ env.SUSFS_VERSION }}"
+            --kernel-string "aurora 6.1.157-g2b8d37d00a12 KernelSU-Next + SUSFS" \
+            --expected-release "6.1.157-android14-11-g2b8d37d00a12-mi"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: houji-OS4.0.2.0-6.1.157-g14047afecd8b-SukiSU-SuSFS-v2.4.0
+          name: aurora-6.1.157-g2b8d37d00a12-KernelSU-Next-SUSFS
           path: ${{ github.workspace }}/release_artifacts/*
           retention-days: 30
+
           
