@@ -53,23 +53,7 @@ printf '%s\\n' "{STOCK_LOCALVERSION}"
     with open(mkcompile, "w", encoding="utf-8", newline="\n") as f:
         f.write(data)
 
-    init_mk = os.path.join(common_dir, "init", "Makefile")
-    with open(init_mk, encoding="utf-8") as f:
-        data = f.read()
-    # Replace only the UTS_VERSION filechk recipe; retain the source tree's build system.
-    pattern = r'filechk_uts_version\s*=.*?(?=\n\S|\Z)'
-    replacement = (
-        'filechk_uts_version = \\\n'
-        '\tprintf \'%s\\n\' \'$(pound)define UTS_VERSION "'
-        + STOCK_UTS_VERSION.replace("#", "$(pound)", 1)
-        + '"\''
-    )
-    updated, count = re.subn(pattern, replacement, data, count=1, flags=re.S)
-    if count != 1:
-        raise RuntimeError("Could not locate init/Makefile filechk_uts_version")
-    with open(init_mk, "w", encoding="utf-8", newline="\n") as f:
-        f.write(updated)
-    print(f"Pinned localversion {STOCK_LOCALVERSION} and UTS_VERSION {STOCK_UTS_VERSION}")
+    # Do not rewrite init/Makefile: Kleaf/Kbuild owns its UTS_VERSION recipe.\n    print(f"Pinned localversion {STOCK_LOCALVERSION} and UTS_VERSION {STOCK_UTS_VERSION}")
 
 
 def configure_kernel(common_dir):
