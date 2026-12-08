@@ -73,39 +73,15 @@ printf '%s\\n' "{STOCK_LOCALVERSION}"
 
 
 def configure_kernel(common_dir):
-    # The ZIP builds //common:kernel_aarch64_dist from this GKI defconfig.
+    # Preserve the upstream GKI defconfig byte-for-byte. Kleaf runs
+    # savedefconfig and requires its canonical output to match this file;
+    # appending CONFIG_OVERLAY_FS / CONFIG_TMPFS_POSIX_ACL (or any custom
+    # KSU/SUSFS list) makes that comparison fail.
     defconfig = os.path.join(common_dir, "arch", "arm64", "configs", "gki_defconfig")
     require_path(defconfig, "GKI defconfig")
-    with open(defconfig, encoding="utf-8") as f:
-        cfg = f.read()
 
-    # Keep the original source defconfig settings. Do not inject a separate
-    # user-provided KSU/SUSFS config list. KernelSU-Next's own Kconfig supplies
-    # the supported KSU/SUSFS defaults; explicit entries for those default-y
-    # symbols are removed by savedefconfig and break Kleaf's strict comparison.
-    # The Bazel diff identified these two source config entries as required.
-    required = {
-        "CONFIG_OVERLAY_FS": "CONFIG_OVERLAY_FS=y",
-        "CONFIG_TMPFS_POSIX_ACL": "CONFIG_TMPFS_POSIX_ACL=y",
-    }
-    managed_prefixes = (
-        "CONFIG_KSU",  # Do not inject custom KSU/SUSFS config lines.
-        "CONFIG_OVERLAY_FS",
-        "CONFIG_TMPFS_POSIX_ACL",
-        "CONFIG_TMPFS_XATTR",
-    )
-    lines = [
-        line for line in cfg.splitlines()
-        if not any(
-            line.startswith(key + "=") or line == f"# {key} is not set"
-            for key in managed_prefixes
-        )
-    ]
-    lines += ["", "# Kleaf canonical config additions", *required.values()]
-    with open(defconfig, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
-
-    # Ensure the expected integration is present before Kleaf starts.
+    # Ensure the expected KernelSU-Next and SUSFS integration is present
+    # without rewriting or injecting any kernel configuration entries.
     ksu_link = os.path.join(common_dir, "drivers", "kernelsu")
     require_path(ksu_link, "KernelSU-Next drivers/kernelsu integration")
     ksu_kconfig = os.path.join(ksu_link, "Kconfig")
