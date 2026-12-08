@@ -108,12 +108,23 @@ def collect_dotconfig(ws: str, out_dir: str) -> None:
             "CONFIG_CFI_CLANG",
             "CONFIG_TRIM_UNUSED_KSYMS",
             "CONFIG_MODVERSIONS",
+            # Original source's supported KSU/SUSFS integration symbols.
+            # KSU_SUSFS options default to y in Bosyaf/Ksu-next Kconfig;
+            # unsupported SukiSU-only symbols (KPM, FEATURE_ADBROOT,
+            # PRIORITY_UID_FILTER) are intentionally not required here.
             "CONFIG_KSU",
-            "CONFIG_KPM",
-            "CONFIG_KSU_DEBUG",
             "CONFIG_KSU_SUSFS",
-            "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER",
+            "CONFIG_KSU_SUSFS_SUS_PATH",
+            "CONFIG_KSU_SUSFS_SUS_MOUNT",
+            "CONFIG_KSU_SUSFS_SUS_KSTAT",
+            "CONFIG_KSU_SUSFS_SPOOF_UNAME",
+            "CONFIG_KSU_SUSFS_ENABLE_LOG",
+            "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS",
+            "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG",
+            "CONFIG_KSU_SUSFS_OPEN_REDIRECT",
+            "CONFIG_KSU_SUSFS_SUS_MAP",
             "CONFIG_OVERLAY_FS",
+            "CONFIG_TMPFS_POSIX_ACL",
         ):
             for line in txt.splitlines():
                 if line.startswith(f"{key}=") or line == f"# {key} is not set":
