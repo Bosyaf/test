@@ -79,33 +79,46 @@ def configure_kernel(common_dir):
     with open(defconfig, encoding="utf-8") as f:
         cfg = f.read()
 
-    # Do not duplicate entries if this script is re-run.
-    managed = {
-        "CONFIG_KSU": "CONFIG_KSU=y",
-        "CONFIG_KSU_SUSFS": "CONFIG_KSU_SUSFS=y",
-        "CONFIG_KSU_SUSFS_SUS_PATH": "CONFIG_KSU_SUSFS_SUS_PATH=y",
-        "CONFIG_KSU_SUSFS_SUS_MOUNT": "CONFIG_KSU_SUSFS_SUS_MOUNT=y",
-        "CONFIG_KSU_SUSFS_SUS_KSTAT": "CONFIG_KSU_SUSFS_SUS_KSTAT=y",
-        "CONFIG_KSU_SUSFS_SPOOF_UNAME": "CONFIG_KSU_SUSFS_SPOOF_UNAME=y",
-        "CONFIG_KSU_SUSFS_ENABLE_LOG": "CONFIG_KSU_SUSFS_ENABLE_LOG=y",
-        "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS": "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y",
-        "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG": "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y",
-        "CONFIG_KSU_SUSFS_OPEN_REDIRECT": "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y",
-        "CONFIG_KSU_SUSFS_SUS_MAP": "CONFIG_KSU_SUSFS_SUS_MAP=y",
-        "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER": "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y",
+    # Keep the original source defconfig settings. Do not inject a separate
+    # user-provided KSU/SUSFS config list. KernelSU-Next's own Kconfig supplies
+    # the supported KSU/SUSFS defaults; explicit entries for those default-y
+    # symbols are removed by savedefconfig and break Kleaf's strict comparison.
+    # The Bazel diff identified these two source config entries as required.
+    required = {
         "CONFIG_OVERLAY_FS": "CONFIG_OVERLAY_FS=y",
-        "CONFIG_TMPFS_XATTR": "CONFIG_TMPFS_XATTR=y",
         "CONFIG_TMPFS_POSIX_ACL": "CONFIG_TMPFS_POSIX_ACL=y",
     }
-    lines = [line for line in cfg.splitlines() if not any(line.startswith(k + "=") or line == f"# {k} is not set" for k in managed)]
-    lines += ["", "# KernelSU-Next + SUSFS (Bosyaf repositories)", *managed.values()]
+    managed_prefixes = (
+        "CONFIG_KSU",  # Do not inject custom KSU/SUSFS config lines.
+        "CONFIG_OVERLAY_FS",
+        "CONFIG_TMPFS_POSIX_ACL",
+        "CONFIG_TMPFS_XATTR",
+    )
+    lines = [
+        line for line in cfg.splitlines()
+        if not any(
+            line.startswith(key + "=") or line == f"# {key} is not set"
+            for key in managed_prefixes
+        )
+    ]
+    lines += ["", "# Kleaf canonical config additions", *required.values()]
     with open(defconfig, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
     # Ensure the expected integration is present before Kleaf starts.
     ksu_link = os.path.join(common_dir, "drivers", "kernelsu")
     require_path(ksu_link, "KernelSU-Next drivers/kernelsu integration")
-    require_path(os.path.join(ksu_link, "Kconfig"), "KernelSU-Next Kconfig")
+    ksu_kconfig = os.path.join(ksu_link, "Kconfig")
+    require_path(ksu_kconfig, "KernelSU-Next Kconfig")
+    with open(ksu_kconfig, encoding="utf-8") as f:
+        ksu_cfg = f.read()
+    if "config KSU_SUSFS" not in ksu_cfg:
+        raise RuntimeError("KernelSU-Next Kconfig does not define CONFIG_KSU_SUSFS")
+    drivers_kconfig = os.path.join(common_dir, "drivers", "Kconfig")
+    with open(drivers_kconfig, encoding="utf-8") as f:
+        drivers_cfg = f.read()
+    if 'source "drivers/kernelsu/Kconfig"' not in drivers_cfg:
+        raise RuntimeError("drivers/Kconfig does not source drivers/kernelsu/Kconfig")
     require_path(os.path.join(common_dir, "fs", "susfs.c"), "SUSFS fs/susfs.c")
     require_path(os.path.join(common_dir, "include", "linux", "susfs.h"), "SUSFS susfs.h")
 
