@@ -111,7 +111,6 @@ def verify_image(image_path: str, symvers_path: str) -> None:
         raise RuntimeError("module_layout CRC not found in vmlinux.symvers!")
 
 
-
 def collect_dotconfig(ws: str, out_dir: str) -> None:
     candidates = glob.glob(
         os.path.join(ws, "bazel-bin", "common", "kernel_aarch64_config", "**", ".config"),
@@ -233,4 +232,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-    
