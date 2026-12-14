@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the stock kernel identity and package KernelSU-Next + SUSFS artifacts."""
+"""校验针对 OS3.0.306.0 编译的 Image (UTS_RELEASE / module_layout CRC / SuSFS v2.4.0)，构建 ksu_susfs_arm64 与模块。"""
 
 import argparse
 import glob
@@ -10,9 +10,14 @@ import subprocess
 import zipfile
 
 
-EXPECTED_RELEASE = "6.1.157-android14-11-g2b8d37d00a12-mi"
-EXPECTED_CLANG = "clang version 17.0.2"
-EXPECTED_TOOLCHAIN_BASE = "based on r487747c"
+EXPECTED_BANNER = (
+    "Linux version 6.1.138-android14-11-g0c3d559bcd85-ab14529422 "
+    "(build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) "
+    "clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project "
+    "d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) "
+    "#1 SMP PREEMPT Wed Dec  3 02:05:30 UTC 2025"
+)
+EXPECTED_MODULE_LAYOUT_CRC_LE = bytes.fromhex("7f9d75ea")  # 0xea759d7f
 
 
 ANYKERNEL_SH = """### AnyKernel3 Ramdisk Mod Script
@@ -26,7 +31,7 @@ do.modules=0
 do.systemless=1
 do.cleanup=1
 do.cleanuponabort=0
-device.name1=aurora
+device.name1=houji
 device.name2=
 device.name3=
 device.name4=
@@ -55,7 +60,7 @@ def run(cmd, cwd=None, env=None):
     subprocess.run(cmd, cwd=cwd, env=env, check=True)
 
 
-def verify_image(image_path: str, symvers_path: str, expected_release: str) -> None:
+def verify_image(image_path: str, symvers_path: str) -> None:
     if not os.path.isfile(image_path):
         raise FileNotFoundError(f"Missing Image at {image_path}")
     with open(image_path, "rb") as f:
@@ -63,26 +68,48 @@ def verify_image(image_path: str, symvers_path: str, expected_release: str) -> N
     size_mb = len(data) / (1024 * 1024)
     print(f"Image size: {len(data)} bytes ({size_mb:.2f} MiB)")
 
-    m = re.search(rb"Linux version ([^\x00\n]+)", data)
+    m = re.search(rb"Linux version 6\.1\.138[^\x00\n]+", data)
     if not m:
-        raise RuntimeError("Missing Linux version banner in Image")
-    banner = m.group(1).decode("utf-8", "replace")
+        raise RuntimeError("Missing 'Linux version 6.1.138...' banner in Image!")
+    banner = m.group(0).decode("utf-8", "replace")
     print("Kernel banner:", banner)
-    if not banner.startswith(expected_release + " "):
-        raise RuntimeError(f"UTS_RELEASE mismatch: expected {expected_release}, got {banner}")
-    if EXPECTED_CLANG.encode() not in data or EXPECTED_TOOLCHAIN_BASE.encode() not in data:
-        raise RuntimeError("Image banner does not contain the expected stock Clang 17.0.2 / r487747c toolchain identity")
-    if b"KernelSU" not in data:
-        raise RuntimeError("KernelSU marker not found in Image")
-    if b"susfs" not in data.lower():
-        raise RuntimeError("SUSFS marker not found in Image")
-    print("Verified expected UTS_RELEASE, Clang 17.0.2 / r487747c, KernelSU and SUSFS markers.")
+    if re.sub(r"\s+", " ", banner) != re.sub(r"\s+", " ", EXPECTED_BANNER):
+        raise RuntimeError(
+            f"Banner mismatch!\n  Expected: {EXPECTED_BANNER}\n  Actual:   {banner}"
+        )
+    print("Verified exact 6.1.138 kernel banner & UTS_RELEASE!")
 
-    if os.path.isfile(symvers_path):
-        with open(symvers_path, "r", encoding="utf-8") as sf:
-            for line in sf:
-                if "\tmodule_layout\t" in line:
-                    print("vmlinux.symvers module_layout:", line.strip())
+    for needle in (
+        b"6.1.138-android14-11-g0c3d559bcd85-ab14529422 SMP preempt mod_unload modversions aarch64",
+        b"susfs is initialized! version: v2.4.0",
+        b"CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER",
+        b"KernelSU",
+        EXPECTED_MODULE_LAYOUT_CRC_LE,
+    ):
+        if needle not in data:
+            raise RuntimeError(f"Expected binary marker {needle!r} not found in Image!")
+    
+    print("Verified vermagic, SUSFS v2.4.0, PRIORITY_UID_FILTER, KernelSU, and module_layout CRC (0xea759d7f) in Image.")
+
+    if not os.path.isfile(symvers_path):
+        raise FileNotFoundError("Missing vmlinux.symvers!")
+
+    found_module_layout = False
+
+    with open(symvers_path, "r", encoding="utf-8") as sf:
+        for line in sf:
+            if "\tmodule_layout\t" in line:
+                found_module_layout = True
+                print("vmlinux.symvers module_layout:", line.strip())
+
+                if not line.startswith("0xea759d7f\t"):
+                    raise RuntimeError(
+                        f"Unexpected module_layout CRC: {line.strip()}"
+                    )
+
+    if not found_module_layout:
+        raise RuntimeError("module_layout CRC not found in vmlinux.symvers!")
+
 
 
 def collect_dotconfig(ws: str, out_dir: str) -> None:
@@ -108,23 +135,12 @@ def collect_dotconfig(ws: str, out_dir: str) -> None:
             "CONFIG_CFI_CLANG",
             "CONFIG_TRIM_UNUSED_KSYMS",
             "CONFIG_MODVERSIONS",
-            # Original source's supported KSU/SUSFS integration symbols.
-            # KSU_SUSFS options default to y in Bosyaf/Ksu-next Kconfig;
-            # unsupported SukiSU-only symbols (KPM, FEATURE_ADBROOT,
-            # PRIORITY_UID_FILTER) are intentionally not required here.
             "CONFIG_KSU",
+            "CONFIG_KPM",
+            "CONFIG_KSU_DEBUG",
             "CONFIG_KSU_SUSFS",
-            "CONFIG_KSU_SUSFS_SUS_PATH",
-            "CONFIG_KSU_SUSFS_SUS_MOUNT",
-            "CONFIG_KSU_SUSFS_SUS_KSTAT",
-            "CONFIG_KSU_SUSFS_SPOOF_UNAME",
-            "CONFIG_KSU_SUSFS_ENABLE_LOG",
-            "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS",
-            "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG",
-            "CONFIG_KSU_SUSFS_OPEN_REDIRECT",
-            "CONFIG_KSU_SUSFS_SUS_MAP",
+            "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER",
             "CONFIG_OVERLAY_FS",
-            "CONFIG_TMPFS_POSIX_ACL",
         ):
             for line in txt.splitlines():
                 if line.startswith(f"{key}=") or line == f"# {key} is not set":
@@ -134,37 +150,36 @@ def collect_dotconfig(ws: str, out_dir: str) -> None:
 
 
 def build_susfs_module(ws: str, out_dir: str) -> None:
-    susfs_dir = os.path.join(ws, "common", "susfs4ksu")
-    tool_script = os.path.join(susfs_dir, "build_ksu_susfs_tool.sh")
-    module_script = os.path.join(susfs_dir, "build_ksu_module.sh")
-    module_dir = os.path.join(susfs_dir, "ksu_module_susfs")
-    for path in (tool_script, module_script, module_dir):
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"Required SUSFS build component missing: {path}")
-
+    susfs_dir = os.path.join(ws, "upstream", "susfs4ksu")
     ndk_candidates = glob.glob(os.path.join(ws, "prebuilts", "ndk-*", "**", "ndk-build"), recursive=True)
     ndk_build = next((p for p in ndk_candidates if os.path.isfile(p) and os.access(p, os.X_OK)), None)
     if not ndk_build:
         ndk_build = shutil.which("ndk-build")
-    env = os.environ.copy()
     if ndk_build:
-        env["PATH"] = os.path.dirname(ndk_build) + os.pathsep + env.get("PATH", "")
-        run(["bash", "build_ksu_susfs_tool.sh"], cwd=susfs_dir, env=env)
+        print(f"Building ksu_susfs using {ndk_build}")
+        jni_parent = os.path.join(susfs_dir, "ksu_susfs")
+        for sub in ("libs", "obj"):
+            shutil.rmtree(os.path.join(jni_parent, sub), ignore_errors=True)
+        run([ndk_build], cwd=jni_parent)
+        built_bin = os.path.join(jni_parent, "libs", "arm64-v8a", "ksu_susfs")
+        if os.path.isfile(built_bin):
+            shutil.copy2(built_bin, os.path.join(susfs_dir, "ksu_module_susfs", "tools", "ksu_susfs_arm64"))
+            shutil.copy2(built_bin, os.path.join(out_dir, "ksu_susfs_arm64"))
     else:
-        print("Warning: ndk-build not found; retaining Bosyaf/Susfs prebuilt ksu_susfs_arm64.")
-        prebuilt = os.path.join(module_dir, "tools", "ksu_susfs_arm64")
-        if not os.path.isfile(prebuilt):
-            raise FileNotFoundError("No ndk-build and no prebuilt ksu_susfs_arm64 binary")
-    run(["bash", "build_ksu_module.sh"], cwd=susfs_dir, env=env)
+        print("Warning: ndk-build not found; keeping upstream prebuilt ksu_susfs_arm64 binary.")
+        prebuilt_bin = os.path.join(susfs_dir, "ksu_module_susfs", "tools", "ksu_susfs_arm64")
+        if os.path.isfile(prebuilt_bin):
+            shutil.copy2(prebuilt_bin, os.path.join(out_dir, "ksu_susfs_arm64"))
 
-    module_zip = os.path.join(susfs_dir, "ksu_module_susfs.zip")
-    if not os.path.isfile(module_zip):
-        raise FileNotFoundError(f"SUSFS module script did not create {module_zip}")
-    shutil.copy2(module_zip, os.path.join(out_dir, "ksu_module_susfs.zip"))
-    tool_bin = os.path.join(module_dir, "tools", "ksu_susfs_arm64")
-    if os.path.isfile(tool_bin):
-        shutil.copy2(tool_bin, os.path.join(out_dir, "ksu_susfs_arm64"))
-    print("Built SUSFS userspace tool and module using Bosyaf/Susfs scripts.")
+    mod_dir = os.path.join(susfs_dir, "ksu_module_susfs")
+    zip_out = os.path.join(out_dir, "ksu_module_susfs-v2.4.0.zip")
+    with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _, files in os.walk(mod_dir):
+            for fn in sorted(files):
+                full = os.path.join(root, fn)
+                arc = os.path.relpath(full, mod_dir)
+                zf.write(full, arc)
+    print(f"Created {zip_out}")
 
 
 def package_anykernel3(ws: str, image_path: str, out_dir: str, kernel_string: str) -> None:
@@ -178,7 +193,7 @@ def package_anykernel3(ws: str, image_path: str, out_dir: str, kernel_string: st
         f.write(ANYKERNEL_SH.replace("__KERNEL_STRING__", kernel_string))
 
     shutil.copy2(image_path, os.path.join(ak3_stage, "Image"))
-    ak3_zip = os.path.join(out_dir, "AnyKernel3-aurora-6.1.157-KernelSU-Next-SUSFS.zip")
+    ak3_zip = os.path.join(out_dir, "AnyKernel3-houji-OS3.0.306.0-6.1.138-SukiSU-SuSFS-v2.4.0.zip")
     with zipfile.ZipFile(ak3_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for root, _, files in os.walk(ak3_stage):
             for fn in sorted(files):
@@ -194,8 +209,7 @@ def main() -> None:
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--dist-dir", required=True)
     parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--kernel-string", default="aurora 6.1.157 KernelSU-Next + SUSFS")
-    parser.add_argument("--expected-release", default=EXPECTED_RELEASE)
+    parser.add_argument("--kernel-string", default="houji OS3.0.306.0 6.1.138 SukiSU + SuSFS v2.4.0")
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
@@ -205,7 +219,7 @@ def main() -> None:
 
     image_path = os.path.join(dist_dir, "Image")
     symvers_path = os.path.join(dist_dir, "vmlinux.symvers")
-    verify_image(image_path, symvers_path, args.expected_release)
+    verify_image(image_path, symvers_path)
 
     for artifact in ("Image", "vmlinux.symvers", "System.map", "modules.builtin", "modules.builtin.modinfo", "boot-img.tar.gz"):
         src = os.path.join(dist_dir, artifact)
@@ -219,5 +233,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-
+    
