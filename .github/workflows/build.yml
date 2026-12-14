@@ -56,9 +56,9 @@ jobs:
         run: |
           mkdir -p "${{ github.workspace }}/kernel_workspace"
           cd "${{ github.workspace }}/kernel_workspace"
-          repo init --depth=1 -u https://android.googlesource.com/kernel/manifest -b common-android14-6.1-2025-06
+          repo init --depth=1 -u https://android.googlesource.com/kernel/manifest -b common-android14-6.1-2025-12
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle --fail-fast
-          git -C common fetch --depth=1 https://android.googlesource.com/kernel/common refs/tags/android14-6.1-2025-06_r15
+          git -C common fetch --depth=1 https://android.googlesource.com/kernel/common 0c3d559bcd85c64dae9c9c9687abbe5347fff3ad
           git -C common checkout -B houji-os3-0306 FETCH_HEAD
           ACTUAL_SHA="$(git -C common rev-parse HEAD)"
           echo "common HEAD: $ACTUAL_SHA"
