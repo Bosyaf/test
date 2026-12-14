@@ -60,8 +60,8 @@ jobs:
       - name: Initialize and inspect manifest
         run: |
           repo init --depth=1 \
-          -u https://android.googlesource.com/kernel/manifest \
-          -b common-android14-6.1-2025-06
+            -u https://android.googlesource.com/kernel/manifest \
+            -b common-android14-6.1-2025-06
 
           grep -n -A8 -B3 'kernel/common' .repo/manifest.xml
 
