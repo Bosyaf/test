@@ -57,10 +57,14 @@ jobs:
           mkdir -p "${{ github.workspace }}/kernel_workspace"
           cd "${{ github.workspace }}/kernel_workspace"
 
+      - name: Initialize and inspect manifest
+        run: |
           repo init --depth=1 \
-            -u https://android.googlesource.com/kernel/manifest \
-            -b common-android14-6.1-2025-06
-            grep -n -A8 -B3 'kernel/common' .repo/manifest.xml
+          -u https://android.googlesource.com/kernel/manifest \
+          -b common-android14-6.1-2025-06
+
+          grep -n -A8 -B3 'kernel/common' .repo/manifest.xml
+
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle --fail-fast
 
           git -C common fetch --depth=1 \
