@@ -67,6 +67,10 @@ jobs:
 
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle --fail-fast
 
+          git -C common fetch --depth=1 \
+            https://android.googlesource.com/kernel/common \
+            refs/tags/android14-6.1-2025-06_r15
+
           git -C common checkout -B houji-os3-0306 FETCH_HEAD
 
           ACTUAL_SHA="$(git -C common rev-parse HEAD)"
