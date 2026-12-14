@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将最新 SukiSU (builtin) 与 SuSFS v2.4.0 (gki-android14-6.1) 集成至小米 14 OS4.0.2.0 原厂基线 (14047afecd8b)。"""
+"""将最新 SukiSU (builtin) 与 SuSFS v2.4.0 (gki-android14-6.1) 集成至小米 14 OS3.0.306.0 原厂基线 (0c3d559bcd85)。"""
 
 import argparse
 import glob
@@ -273,7 +273,7 @@ def apply_susfs(common_dir: str, susfs_dir: str) -> str:
 
 
 def lock_stock_uts_and_timestamp(common_dir: str) -> None:
-    """强制锁定 UTS_RELEASE 与 UTS_VERSION，确保与 OS3.0.307.0 /system_dlkm/lib/modules/ 目录及 vermagic 100% 匹配。"""
+    """强制锁定 UTS_RELEASE 与 UTS_VERSION，确保与 OS3.0.306.0 /system_dlkm/lib/modules/ 目录及 vermagic 匹配。"""
     # 1. Replace scripts/setlocalversion
     setlocal_path = os.path.join(common_dir, "scripts", "setlocalversion")
     setlocal_script = f"""#!/bin/sh
@@ -333,7 +333,7 @@ def configure_kernel(common_dir: str) -> None:
 
     additions = [
         "",
-        "# SukiSU (builtin) + SuSFS v2.4.0 for houji OS4.0.2.0",
+        "# SukiSU (builtin) + SuSFS v2.4.0 for houji OS3.0.306.0",
         "CONFIG_KSU=y",
         "CONFIG_KSU_FEATURE_ADBROOT=y",
         "# CONFIG_KSU_DEBUG is not set",
@@ -405,7 +405,7 @@ def main() -> None:
     configure_kernel(common_dir)
     head_sha = commit_clean_tree(
         common_dir,
-        f"houji OS4.0.2.0: integrate SukiSU {ksu_version_full} and SUSFS {susfs_ver}",
+        f"houji OS3.0.306.0: integrate SukiSU {ksu_version_full} and SUSFS {susfs_ver}",
     )
 
     out_env = os.environ.get("GITHUB_ENV")
