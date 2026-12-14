@@ -244,9 +244,6 @@ def apply_susfs(common_dir: str, susfs_dir: str) -> str:
 
     run(["git", "apply", tmp_patch], cwd=common_dir)
 
-    # SuSFS overrides [SEL_ACCESS] via susfs_sel_write_access() after SukiSU's sepolicy rules bump
-    # state->policy->latest_granting; pin app-visible avd.seqno to stock value 1 as SukiSU's
-    # my_write_access() does when selinux_hide is active.
     selinuxfs_path = os.path.join(common_dir, "security", "selinux", "selinuxfs.c")
     with open(selinuxfs_path, "r", encoding="utf-8") as f:
         selinuxfs_txt = f.read()
@@ -419,4 +416,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-    
