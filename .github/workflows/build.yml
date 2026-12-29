@@ -15,9 +15,9 @@ on:
         required: false
         default: "gki-android14-6.1"
       lto:
-        description: "Kleaf LTO mode (none matches OS4.0.2.0 stock IKCONFIG)"
+        description: "Kleaf LTO mode (ThinLTO)"
         required: false
-        default: "none"
+        default: "thin"
 
 jobs:
   build:
@@ -88,7 +88,7 @@ jobs:
           mkdir -p "${{ github.workspace }}/dist"
           ./tools/bazel run \
             --config=stamp \
-            --lto="${{ inputs.lto || 'none' }}" \
+            --lto="${{ inputs.lto || 'thin' }}" \
             --page_size=4k \
             --nokmi_symbol_list_strict_mode \
             --nokmi_symbol_list_violations_check \
