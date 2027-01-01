@@ -1,4 +1,4 @@
-name: Build houji OS4.0.2.0 (6.1.157-g14047afecd8b) + SukiSU + SuSFS v2.4.0
+name: Build houji OS4.0.3.0 (6.1.157-g14047afecd8b) + SukiSU + SuSFS v2.4.0
 
 on:
   push:
@@ -15,9 +15,9 @@ on:
         required: false
         default: "gki-android14-6.1"
       lto:
-        description: "Kleaf LTO mode (ThinLTO)"
+        description: "Kleaf LTO mode (none matches OS4.0.3.0 stock IKCONFIG)"
         required: false
-        default: "thin"
+        default: "none"
 
 jobs:
   build:
@@ -52,7 +52,7 @@ jobs:
           sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod +x /usr/local/bin/repo
 
-      - name: Sync AOSP GKI toolchain and exact OS4.0.2.0 commit 14047afecd8b
+      - name: Sync AOSP GKI toolchain and exact OS4.0.3.0 commit 14047afecd8b
         run: |
           mkdir -p "${{ github.workspace }}/kernel_workspace"
           cd "${{ github.workspace }}/kernel_workspace"
@@ -88,7 +88,7 @@ jobs:
           mkdir -p "${{ github.workspace }}/dist"
           ./tools/bazel run \
             --config=stamp \
-            --lto="${{ inputs.lto || 'thin' }}" \
+            --lto="${{ inputs.lto || 'none' }}" \
             --page_size=4k \
             --nokmi_symbol_list_strict_mode \
             --nokmi_symbol_list_violations_check \
@@ -101,12 +101,11 @@ jobs:
             --workspace "${{ github.workspace }}/kernel_workspace" \
             --dist-dir "${{ github.workspace }}/dist" \
             --out-dir "${{ github.workspace }}/release_artifacts" \
-            --kernel-string "houji OS4.0.2.0 6.1.157-g14047afecd8b SukiSU ${{ env.KSU_VERSION_FULL }} + SuSFS ${{ env.SUSFS_VERSION }}"
+            --kernel-string "houji OS4.0.3.0 6.1.157-g14047afecd8b SukiSU ${{ env.KSU_VERSION_FULL }} + SuSFS ${{ env.SUSFS_VERSION }}"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: houji-OS4.0.2.0-6.1.157-g14047afecd8b-SukiSU-SuSFS-v2.4.0
+          name: houji-OS4.0.3.0-6.1.157-g14047afecd8b-SukiSU-SuSFS-v2.4.0
           path: ${{ github.workspace }}/release_artifacts/*
           retention-days: 30
-          
