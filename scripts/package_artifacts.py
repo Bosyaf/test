@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验针对 OS4.0.2.0 编译的 Image (UTS_RELEASE / module_layout CRC / SuSFS v2.4.0)，构建 ksu_susfs_arm64 与模块。"""
+"""校验针对 OS4.0.3.0 编译的 Image (UTS_RELEASE / module_layout CRC / SuSFS v2.4.0)，构建 ksu_susfs_arm64 与模块。"""
 
 import argparse
 import glob
@@ -77,7 +77,7 @@ def verify_image(image_path: str, symvers_path: str) -> None:
         raise RuntimeError(
             f"Banner mismatch!\n  Expected: {EXPECTED_BANNER}\n  Actual:   {banner}"
         )
-    print("Verified exact OS4.0.2.0 kernel banner & UTS_RELEASE!")
+    print("Verified exact OS4.0.3.0 kernel banner & UTS_RELEASE!")
 
     for needle in (
         b"6.1.157-android14-11-g14047afecd8b-ab16012876 SMP preempt mod_unload modversions aarch64",
@@ -196,7 +196,7 @@ def main() -> None:
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--dist-dir", required=True)
     parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--kernel-string", default="houji OS4.0.2.0 6.1.157 SukiSU + SuSFS v2.4.0")
+    parser.add_argument("--kernel-string", default="houji OS4.0.3.0 6.1.157 SukiSU + SuSFS v2.4.0")
     args = parser.parse_args()
 
     ws = os.path.abspath(args.workspace)
@@ -220,4 +220,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-  
