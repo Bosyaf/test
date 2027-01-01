@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将最新 SukiSU (builtin) 与 SuSFS v2.4.0 (gki-android14-6.1) 集成至小米 14 OS4.0.2.0 原厂基线 (14047afecd8b)。"""
+"""将最新 SukiSU (builtin) 与 SuSFS v2.4.0 (gki-android14-6.1) 集成至小米 14 OS4.0.3.0 原厂基线 (14047afecd8b)。"""
 
 import argparse
 import glob
@@ -333,7 +333,7 @@ def configure_kernel(common_dir: str) -> None:
 
     additions = [
         "",
-        "# SukiSU (builtin) + SuSFS v2.4.0 for houji OS4.0.2.0",
+        "# SukiSU (builtin) + SuSFS v2.4.0 for houji OS4.0.3.0",
         "CONFIG_KSU=y",
         "CONFIG_KSU_FEATURE_ADBROOT=y",
         "# CONFIG_KSU_DEBUG is not set",
@@ -349,16 +349,6 @@ def configure_kernel(common_dir: str) -> None:
         "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y",
         "CONFIG_KSU_SUSFS_SUS_MAP=y",
         "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y",
-        "# CONFIG_IDLE_INJECT is not set",
-        "# CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE is not set",
-        "CONFIG_THERMAL_DEFAULT_GOV_POWER_ALLOCATOR=y",
-        "CONFIG_HZ_300=y",
-        "# CONFIG_HZ_250 is not set",
-        "# CONFIG_HZ_1000 is not set",
-        "CONFIG_HZ=300",
-        "CONFIG_IP_NF_TARGET_TTL=y",
-        "CONFIG_IP6_NF_TARGET_HL=y",
-        "CONFIG_IP6_NF_MATCH_HL=y",
         "CONFIG_OVERLAY_FS=y",
         "CONFIG_TMPFS_XATTR=y",
         "CONFIG_TMPFS_POSIX_ACL=y",
